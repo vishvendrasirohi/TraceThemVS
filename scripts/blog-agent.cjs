@@ -346,7 +346,7 @@ function callGemini(prompt) {
 
   const body = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { maxOutputTokens: 2500, temperature: 1.0 },
+    generationConfig: { maxOutputTokens: 6000, temperature: 1.0 },
   });
 
   return new Promise((resolve, reject) => {
@@ -543,16 +543,28 @@ function scpUpload(localPath, remotePath) {
 }
 
 function updateBlogIndex() {
-  const list = ssh(`ls ${REMOTE_BLOG_DIR}/*.html 2>/dev/null | grep -v index.html | sort -r | head -100`).trim();
-  if (!list) return;
-  const files = list.split('\n').map(f => path.basename(f, '.html'));
-  const items = files.map(s => {
-    const parts = s.split('-');
-    const date = parts.slice(0, 3).join('-');
-    const rawTitle = parts.slice(3).join('-');
-    // Try to get readable title — keep hyphens as spaces
-    const displayTitle = rawTitle.replace(/-/g, ' ');
-    return `<li><a href="${s}.html">${displayTitle} <span class="date">${date}</span></a></li>`;
+  // Extract real og:title from each file via PHP on server
+  const titlesRaw = ssh(`php -r "
+\\$dir='${REMOTE_BLOG_DIR}';
+\\$files=glob('\\$dir/*.html');
+\\$files=array_filter(\\$files,fn(\\$f)=>basename(\\$f)!=='index.html');
+rsort(\\$files);
+foreach(array_slice(\\$files,0,100) as \\$f){
+  \\$h=file_get_contents(\\$f);
+  preg_match('/og:title.*?content=\\"([^\\"]+)\\"/s',\\$h,\\$m);
+  \\$title=\\$m[1]??'';
+  // date from filename
+  preg_match('/(\d{4}-\d{2}-\d{2})/',basename(\\$f),\\$d);
+  \\$date=\\$d[1]??'';
+  echo basename(\\$f,'\.html').'|||'.\\$title.'|||'.\\$date.\"\\n\";
+}
+"`).trim();
+  if (!titlesRaw) return;
+  const items = titlesRaw.split('\n').map(line => {
+    const [slug, title, date] = line.split('|||');
+    if (!slug) return '';
+    const display = title || slug.replace(/-/g,' ');
+    return `<li><a href="${slug}.html">${display}${date ? ` <span class="date">${date}</span>` : ''}</a></li>`;
   }).join('\n');
 
   const html = `<!DOCTYPE html>
@@ -637,23 +649,30 @@ function updateSitemap(newSlug, dateStr) {
 }
 
 function injectReadNext(remoteFile, currentSlug) {
-  // Get recent posts excluding current, build cards, inject via PHP one-liner
-  const list = ssh(
-    `ls ${REMOTE_BLOG_DIR}/*.html 2>/dev/null | grep -v index.html | sort -r | head -10`
-  ).trim();
-  if (!list) return;
+  // Extract real og:title from recent posts via PHP, excluding current
+  const raw = ssh(`php -r "
+\\$dir='${REMOTE_BLOG_DIR}';
+\\$files=glob('\\$dir/*.html');
+\\$files=array_filter(\\$files,fn(\\$f)=>basename(\\$f)!=='index.html'&&basename(\\$f,'\.html')!=='${currentSlug}');
+rsort(\\$files);
+\\$out=[];
+foreach(array_slice(\\$files,0,5) as \\$f){
+  \\$h=file_get_contents(\\$f);
+  preg_match('/og:title.*?content=\\"([^\\"]+)\\"/s',\\$h,\\$m);
+  \\$title=\\$m[1]??'';
+  \\$out[]=basename(\\$f,'\.html').'|||'.\\$title;
+}
+echo implode(\"\\n\",array_slice(\\$out,0,2));
+"`).trim();
+  if (!raw) return;
 
-  const others = list.split('\n')
-    .map(f => path.basename(f, '.html'))
-    .filter(s => s !== currentSlug)
-    .slice(0, 2);
+  const entries = raw.split('\n').filter(Boolean);
+  if (entries.length === 0) return;
 
-  if (others.length === 0) return;
-
-  const cards = others.map(s => {
-    const noDate = s.replace(/^\d{4}-\d{2}-\d{2}-/, '');
-    const readable = noDate.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `<a href="${s}.html"><span class="arrow">&#8594;</span>${readable}</a>`;
+  const cards = entries.map(line => {
+    const [s, title] = line.split('|||');
+    const display = title || s.replace(/-/g,' ').replace(/\b\w/g, c => c.toUpperCase());
+    return `<a href="${s}.html"><span class="arrow">&#8594;</span>${display}</a>`;
   }).join('');
 
   const block = `<div class="read-next"><h3>Read Next</h3><div class="read-next-cards">${cards}</div></div>`;
