@@ -10,6 +10,7 @@ RewriteRule ^api/s$               api/s.php               [L]
 RewriteRule ^api/r$               api/r.php               [L]
 RewriteRule ^api/p$               api/p.php               [L]
 RewriteRule ^api/log$             api/log.php             [L]
+RewriteRule ^api/admin$           api/admin.php           [L,QSA]
 
 # ── React SPA routing — all other non-file URLs → index.html ─────────────────
 RewriteCond %{REQUEST_FILENAME} !-f

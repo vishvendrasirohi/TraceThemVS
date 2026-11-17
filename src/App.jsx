@@ -77,6 +77,21 @@ const App = () => {
   const paywallRef = useRef(null);
   const photoInputRef = useRef(null);
 
+  // Visit tracker — fires once per page load
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    fetch('/api/log', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'visit',
+        referrer: document.referrer || '-',
+        utm_source: params.get('utm_source') || '-',
+        page: window.location.pathname,
+      }),
+    }).catch(() => {});
+  }, []);
+
   // Live signal ticker + last scan timer
   useEffect(() => {
     const t = setInterval(() => setLiveSignals(p => p + Math.floor(Math.random() * 4) + 1), 4200);
@@ -997,7 +1012,7 @@ const App = () => {
       </div>
 
       {/* ── Primary CTA ── */}
-      <button onClick={handleRevealPayment}
+      <button onClick={() => { logActivity('payment', { amount: 79, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment(); }}
         disabled={paymentStatus === 'loading' || paymentStatus === 'checkout'}
         className="w-full py-4 bg-sky-600 hover:bg-sky-500 text-white rounded-2xl font-black text-sm uppercase tracking-wider shadow-xl shadow-sky-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-60">
         {paymentStatus === 'loading'
