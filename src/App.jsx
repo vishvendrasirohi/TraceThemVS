@@ -61,6 +61,9 @@ const App = () => {
     try { return localStorage.getItem('tt_carousel_closed') === '1'; } catch { return false; }
   });
 
+  // Form collapsed after scan
+  const [formCollapsed, setFormCollapsed] = useState(false);
+
   // Claims — what did they tell you
   const [formClaims, setFormClaims] = useState({ single: false, neverMarried: false, noSocial: false, professional: false, claimedCity: '', claimsOpen: false });
 
@@ -519,6 +522,7 @@ const App = () => {
     setOsintEnrichment(null);
     setAiRiskReport(null);
     setTxnError('');
+    setFormCollapsed(false);
 
     const logMsgs = [
       'Initialising DeepTrace™ Risk Engine...',
@@ -545,6 +549,8 @@ const App = () => {
     if (history[searchKey]) {
       setResults(history[searchKey]);
       setIsSearching(false);
+      setFormCollapsed(true);
+      setTimeout(() => paywallRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
       // Re-run enrichment and contradiction detection from cache
       enrichOSINT(formData).then(enrichResult => {
         const detectedContradictions = detectContradictions(history[searchKey], enrichResult, formClaims);
@@ -586,6 +592,8 @@ const App = () => {
     setContradictions(detectedContradictions);
 
     setIsSearching(false);
+    setFormCollapsed(true);
+    setTimeout(() => paywallRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
   };
 
   // ── Payment handlers ────────────────────────────────────────────────────────
@@ -1248,7 +1256,18 @@ const App = () => {
         <aside className="lg:col-span-4 space-y-5">
 
           <div className="bg-slate-900/50 rounded-2xl border border-white/[0.07] overflow-hidden">
-            <div className="p-5 space-y-3">
+            {/* Collapsed summary — shown after scan */}
+            {formCollapsed && results.length > 0 && (
+              <button onClick={() => setFormCollapsed(false)}
+                className="w-full flex items-center justify-between px-4 py-3 hover:bg-white/[0.03] transition-colors">
+                <div className="flex items-center gap-2 min-w-0">
+                  <User size={13} className="text-slate-500 shrink-0" />
+                  <span className="text-xs text-slate-300 font-medium truncate">{formData.fullName || 'Scan complete'}</span>
+                </div>
+                <span className="text-[10px] text-indigo-400 font-bold shrink-0 ml-2">New scan ↓</span>
+              </button>
+            )}
+            <div className={`p-5 space-y-3 ${formCollapsed && results.length > 0 ? 'hidden' : ''}`}>
 
               {/* ── Core fields ── */}
               <div className={`relative ${formErrors.fullName ? 'ring-2 ring-red-500/40 rounded-xl' : ''}`}>
@@ -1907,7 +1926,7 @@ const App = () => {
                   {/* Gradient fade */}
                   <div className="absolute inset-0 bg-gradient-to-b from-slate-950/0 via-slate-950/75 to-slate-950 pointer-events-none" />
                   {/* Paywall card */}
-                  <div className="relative z-10 mt-4">
+                  <div ref={paywallRef} className="relative z-10 mt-4">
                     <PaywallCard />
                     {filteredResults.length - VISIBLE_BEFORE_PAYWALL > 5 && (
                       <p className="text-center text-[9px] text-slate-400 font-black uppercase tracking-widest mt-3">
@@ -1920,7 +1939,7 @@ const App = () => {
 
               {/* If fewer results than visible threshold — still show paywall at bottom */}
               {!isRevealed && filteredResults.length > 0 && filteredResults.length <= VISIBLE_BEFORE_PAYWALL && results.length >= platformDatabase.length && (
-                <div className="mt-4">
+                <div ref={paywallRef} className="mt-4">
                   <PaywallCard />
                 </div>
               )}
