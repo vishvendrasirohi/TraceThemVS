@@ -153,6 +153,17 @@ const App = () => {
           setResults(ctx.results || []);
           if (ctx.osintEnrichment) setOsintEnrichment(ctx.osintEnrichment);
           localStorage.removeItem('pending_reveal_context');
+          // Post-payment: call Surepass for phone intelligence
+          const phone = (ctx.formData?.phones || '').replace(/\D/g, '').slice(-10);
+          if (phone.length === 10) {
+            fetch('/api/osint-enrich', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: ctx.formData?.fullName || '', email: ctx.formData?.emails?.split(',')[0]?.trim() || '', phone }),
+            }).then(r => r.ok ? r.json() : null).then(enriched => {
+              if (enriched?.phoneIntel) setOsintEnrichment(prev => ({ ...(prev || {}), phoneIntel: enriched.phoneIntel }));
+            }).catch(() => {});
+          }
         }
         setIsRevealed(true);
       }
@@ -1046,7 +1057,19 @@ const App = () => {
       </div>
 
       {/* ── Primary CTA ── */}
-      <button onClick={() => { logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment(); }}
+      <button onClick={() => {
+        // Dev bypass — URL param ?devmode=tt9
+        if (new URLSearchParams(window.location.search).get('devmode') === 'tt9') {
+          setIsRevealed(true);
+          const phone = (formData.phones || '').replace(/\D/g, '').slice(-10);
+          if (phone.length === 10) {
+            fetch('/api/osint-enrich', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: formData.fullName || '', email: formData.emails?.split(',')[0]?.trim() || '', phone }) })
+              .then(r => r.ok ? r.json() : null).then(enriched => { if (enriched?.phoneIntel) setOsintEnrichment(prev => ({ ...(prev || {}), phoneIntel: enriched.phoneIntel })); }).catch(() => {});
+          }
+          return;
+        }
+        logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment();
+      }}
         disabled={paymentStatus === 'loading' || paymentStatus === 'checkout'}
         className="w-full py-4 bg-sky-600 hover:bg-sky-500 text-white rounded-2xl font-black text-sm uppercase tracking-wider shadow-xl shadow-sky-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-60">
         {paymentStatus === 'loading'

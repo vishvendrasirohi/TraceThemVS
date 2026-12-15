@@ -48,22 +48,38 @@ $result = [
 // ── Surepass Phone Intelligence ───────────────────────────────────────────────
 $SUREPASS_TOKEN = getenv('SUREPASS_TOKEN') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6ZmFsc2UsImlhdCI6MTc5NzI0MTcwNCwianRpIjoiMmIwMDczYWYtMWEzYS00OGE1LWI2YzQtZTg2YWQ3MjdlNzA4IiwidHlwZSI6ImFjY2VzcyIsImlkZW50aXR5IjoiZGV2LnZpc2h2ZW5kcmFzaXJvaGlfNjE2NTUzMTQ2MDQyQHN1cmVwYXNzLmlvIiwibmJmIjoxNzk3MjQxNzA0LCJleHAiOjE3OTk4MzM3MDQsImVtYWlsIjoidmlzaHZlbmRyYXNpcm9oaV82MTY1NTMxNDYwNDJAc3VyZXBhc3MuaW8iLCJ0ZW5hbnRfaWQiOiJtYWluIiwidXNlcl9jbGFpbXMiOnsic2NvcGVzIjpbInVzZXIiXX19.4mmI5Ud8ZSdwBI85ZF9sN_4ntK4lNpcODYngkDnXkoc'; // sandbox token — replace with production token before go-live
 if ($phone && strlen($phone) === 10 && $SUREPASS_TOKEN) {
-    $ch = curl_init('https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 15,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode(['mobile' => $phone]),
-        CURLOPT_HTTPHEADER     => [
-            'Authorization: Bearer ' . $SUREPASS_TOKEN,
-            'Content-Type: application/json',
-        ],
-        CURLOPT_SSL_VERIFYPEER => false,
-    ]);
-    $spBody = curl_exec($ch);
-    $spCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    // Determine endpoint — sandbox vs production token
+    $spEndpoint = str_starts_with($SUREPASS_TOKEN, 'eyJ') && strpos($SUREPASS_TOKEN, 'sandbox') === false
+        ? 'https://kyc-api.surepass.app/api/v1/prefill/prefill-by-mobile'
+        : 'https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile';
 
+    $spBody = false; $spCode = 0;
+    try {
+        $ch = curl_init($spEndpoint);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => json_encode(['mobile' => $phone]),
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $SUREPASS_TOKEN,
+                'Content-Type: application/json',
+            ],
+            CURLOPT_SSL_VERIFYPEER => false,
+        ]);
+        $spBody = curl_exec($ch);
+        $spCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+        // Fallback to sandbox if production endpoint used wrong token
+        if ($spCode === 401 && $spEndpoint !== 'https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile') {
+            $ch2 = curl_init('https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile');
+            curl_setopt_array($ch2, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 12, CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['mobile' => $phone]), CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $SUREPASS_TOKEN, 'Content-Type: application/json'], CURLOPT_SSL_VERIFYPEER => false]);
+            $spBody = curl_exec($ch2); $spCode = curl_getinfo($ch2, CURLINFO_HTTP_CODE); curl_close($ch2);
+        }
+    } catch (\Throwable $e) { $spCode = 0; }
+
+    // Only process on success — any error (401 expired, 402 balance, 500) silently skipped
     if ($spCode === 200) {
         $sp = json_decode($spBody, true);
         if (!empty($sp['success']) && !empty($sp['data']['details'])) {
