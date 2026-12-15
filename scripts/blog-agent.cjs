@@ -346,13 +346,13 @@ function callGemini(prompt) {
 
   const body = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { maxOutputTokens: 2500, temperature: 1.0 },
+    generationConfig: { maxOutputTokens: 6000, temperature: 1.0 },
   });
 
   return new Promise((resolve, reject) => {
     const req = https.request({
       hostname: 'generativelanguage.googleapis.com',
-      path: `/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`,
+      path: `/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
     }, res => {
@@ -435,6 +435,8 @@ REQUIREMENTS:
 Output ONLY the HTML starting with <article>.`;
 }
 
+function escAttr(s) { return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
+
 function wrapInPage(title, slug, content, topic, dateStr) {
   const isHindi = topic.lang === 'hi';
   const desc = isHindi
@@ -452,9 +454,9 @@ function wrapInPage(title, slug, content, topic, dateStr) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${title} | TraceThem Blog</title>
-<meta name="description" content="${desc}">
-<meta name="keywords" content="${topic.keywords.join(', ')}">
-<meta property="og:title" content="${title}">
+<meta name="description" content="${escAttr(desc)}">
+<meta name="keywords" content="${escAttr(topic.keywords.join(', '))}">
+<meta property="og:title" content="${escAttr(title)}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${SITE_URL}/blog-og.php?title=${encodeURIComponent(topic.hinglish_title || title)}">
 <meta property="og:image:width" content="1200">
@@ -543,16 +545,32 @@ function scpUpload(localPath, remotePath) {
 }
 
 function updateBlogIndex() {
-  const list = ssh(`ls ${REMOTE_BLOG_DIR}/*.html 2>/dev/null | grep -v index.html | sort -r | head -100`).trim();
-  if (!list) return;
-  const files = list.split('\n').map(f => path.basename(f, '.html'));
-  const items = files.map(s => {
-    const parts = s.split('-');
-    const date = parts.slice(0, 3).join('-');
-    const rawTitle = parts.slice(3).join('-');
-    // Try to get readable title — keep hyphens as spaces
-    const displayTitle = rawTitle.replace(/-/g, ' ');
-    return `<li><a href="${s}.html">${displayTitle} <span class="date">${date}</span></a></li>`;
+  // Upload PHP reader to extract real og:title from each file
+  const readerPhp = `<?php
+$dir='${REMOTE_BLOG_DIR}';
+$files=glob($dir.'/*.html');
+$files=array_filter($files,fn($f)=>basename($f)!=='index.html');
+rsort($files);
+foreach(array_slice($files,0,100) as $f){
+  $h=file_get_contents($f);
+  preg_match('/og:title[^>]*content="([^"]+)"/s',$h,$m);
+  $title=$m[1]??'';
+  preg_match('/(\\d{4}-\\d{2}-\\d{2})/',basename($f),$d);
+  $date=$d[1]??'';
+  echo basename($f,'.html').'|||'.$title.'|||'.$date."\\n";
+}`;
+  const readerTmp = path.join(os.tmpdir(), '_blog_reader.php');
+  const readerRemote = '/tmp/_blog_reader.php';
+  fs.writeFileSync(readerTmp, readerPhp);
+  scpUpload(readerTmp, readerRemote);
+  fs.unlinkSync(readerTmp);
+  const titlesRaw = ssh(`php ${readerRemote} && rm -f ${readerRemote}`).trim();
+  if (!titlesRaw) return;
+  const items = titlesRaw.split('\n').map(line => {
+    const [slug, title, date] = line.split('|||');
+    if (!slug) return '';
+    const display = title || slug.replace(/-/g,' ');
+    return `<li><a href="${slug}.html">${display}${date ? ` <span class="date">${date}</span>` : ''}</a></li>`;
   }).join('\n');
 
   const html = `<!DOCTYPE html>
@@ -637,34 +655,35 @@ function updateSitemap(newSlug, dateStr) {
 }
 
 function injectReadNext(remoteFile, currentSlug) {
-  // Get recent posts excluding current, build cards, inject via PHP one-liner
-  const list = ssh(
-    `ls ${REMOTE_BLOG_DIR}/*.html 2>/dev/null | grep -v index.html | sort -r | head -10`
-  ).trim();
-  if (!list) return;
-
-  const others = list.split('\n')
-    .map(f => path.basename(f, '.html'))
-    .filter(s => s !== currentSlug)
-    .slice(0, 2);
-
-  if (others.length === 0) return;
-
-  const cards = others.map(s => {
-    const noDate = s.replace(/^\d{4}-\d{2}-\d{2}-/, '');
-    const readable = noDate.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    return `<a href="${s}.html"><span class="arrow">&#8594;</span>${readable}</a>`;
-  }).join('');
-
-  const block = `<div class="read-next"><h3>Read Next</h3><div class="read-next-cards">${cards}</div></div>`;
-  // Write block to a temp file and use PHP to do the replacement (avoids shell quoting hell)
-  const escaped = block.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  ssh(`php -r "
-\\$f='${remoteFile}';
-\\$h=file_get_contents(\\$f);
-\\$h=str_replace('<div class=\\"read-next\\" id=\\"read-next\\"></div>','${escaped}',\\$h);
-file_put_contents(\\$f,\\$h);
-"`);
+  // Build a PHP file that reads titles + injects Read Next — avoids all shell quoting issues
+  const phpCode = [
+    '<?php',
+    `$dir='${REMOTE_BLOG_DIR}';`,
+    `$cur='${currentSlug}';`,
+    `$target='${remoteFile}';`,
+    `$files=glob($dir.'/*.html');`,
+    `$files=array_filter($files,fn($f)=>basename($f)!=='index.html'&&basename($f,'.html')!==$cur);`,
+    `rsort($files);`,
+    `$cards='';$n=0;`,
+    `foreach($files as $f){`,
+    `  $h=file_get_contents($f);`,
+    `  preg_match('/og:title[^>]*content="([^"]+)"/s',$h,$m);`,
+    `  $t=$m[1]??'';$s=basename($f,'.html');`,
+    `  $cards.='<a href="'.$s.'.html"><span class="arrow">&#8594;</span>'.htmlspecialchars($t).'</a>';`,
+    `  if(++$n>=2)break;`,
+    `}`,
+    `if(!$cards)exit;`,
+    `$block='<div class="read-next"><h3>Read Next</h3><div class="read-next-cards">'.$cards.'</div></div>';`,
+    `$h=file_get_contents($target);`,
+    `$h=str_replace('<div class="read-next" id="read-next"></div>',$block,$h);`,
+    `file_put_contents($target,$h);`,
+  ].join('\n');
+  const phpTmp = path.join(os.tmpdir(), `_rn_${currentSlug}.php`);
+  const phpRemote = `/tmp/_rn_${currentSlug}.php`;
+  fs.writeFileSync(phpTmp, phpCode);
+  scpUpload(phpTmp, phpRemote);
+  fs.unlinkSync(phpTmp);
+  ssh(`php ${phpRemote} && rm -f ${phpRemote}`);
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────

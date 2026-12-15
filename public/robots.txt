@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /logs/
+
+Sitemap: https://tracethem.online/sitemap.xml
