@@ -135,7 +135,7 @@ const App = () => {
       const logs = JSON.parse(localStorage.getItem('transaction_logs') || '[]');
       logs.push({
         id: result.paymentId || result.merchantTxnId || `SP-${Date.now()}`,
-        amount: result.type === 'wipe' ? 1499 : 79,
+        amount: result.type === 'wipe' ? 1499 : 799,
         date: new Date().toISOString(),
         type: result.type === 'wipe' ? 'Wipe My Trace' : 'Full Report Reveal',
         target: '',
@@ -618,7 +618,7 @@ const App = () => {
     // Save context so we can restore after redirect
     localStorage.setItem('pending_reveal_context', JSON.stringify({ formData, results, osintEnrichment }));
     try {
-      const session = await createPaymentSession(79, 'reveal', {
+      const session = await createPaymentSession(799, 'reveal', {
         name: formData.fullName || 'User',
         email: formData.emails.split(',')[0]?.trim() || '',
         phone: formData.phones.split(',')[0]?.trim() || '',
@@ -711,6 +711,40 @@ const App = () => {
     const githubAge = enrichment?.github?.createdAt ? (Date.now() - new Date(enrichment.github.createdAt).getTime()) / (1000 * 60 * 60 * 24 * 30) : null;
     if (githubAge !== null && githubAge < 3 && total > 3) {
       found.push({ severity: 'medium', claimed: 'Presented identity', found: 'GitHub account created < 3 months ago — recently constructed digital presence', icon: '🆕' });
+    }
+
+    // 11–15. Surepass Phone Intelligence signals
+    const pi = enrichment?.phoneIntel;
+    if (pi?.found) {
+      // 11. Multiple phones linked — possible alternate identity
+      if (pi.phoneCount > 1) {
+        found.push({ severity: 'medium', claimed: 'Single contact number provided', found: `${pi.phoneCount} phone numbers linked to same identity record`, icon: '📲' });
+      }
+      // 12. Multi-state activity
+      if (pi.stateList?.length > 1) {
+        found.push({ severity: 'medium', claimed: 'Single location', found: `Active across ${pi.stateList.length} states: ${pi.stateList.join(', ')}`, icon: '🗺️' });
+      }
+      // 13. City mismatch — claimed city vs state on record
+      if (claims.claimedCity && pi.stateList?.length > 0) {
+        const city = claims.claimedCity.toLowerCase();
+        const stateMap = { delhi: ['dl', 'delhi'], mumbai: ['mh', 'maharashtra'], pune: ['mh'], bangalore: ['ka', 'karnataka'], bengaluru: ['ka'], chennai: ['tn', 'tamilnadu'], hyderabad: ['ts', 'telangana', 'ap'], kolkata: ['wb', 'bengal'], noida: ['up'], gurgaon: ['hr', 'haryana'], lucknow: ['up'], jaipur: ['rj', 'rajasthan'], ahmedabad: ['gj', 'gujarat'] };
+        const expectedStates = stateMap[city] || [];
+        if (expectedStates.length > 0) {
+          const statesOnRecord = pi.stateList.map(s => s.toLowerCase());
+          const match = expectedStates.some(es => statesOnRecord.some(sr => sr.includes(es)));
+          if (!match) {
+            found.push({ severity: 'high', claimed: `Lives in ${claims.claimedCity}`, found: `Database shows address in ${pi.stateList.join(', ')} — location mismatch`, icon: '📍' });
+          }
+        }
+      }
+      // 14. No KYC documents
+      if (!pi.hasPAN && !pi.hasAadhaar && claims.professional) {
+        found.push({ severity: 'high', claimed: 'Verified professional / established person', found: 'No KYC documents (PAN/Aadhaar) linked to this number', icon: '🪪' });
+      }
+      // 15. Address inconsistency signal
+      if (pi.riskSignals?.includes('address_inconsistency')) {
+        found.push({ severity: 'low', claimed: 'Stable residential address', found: `${pi.addressCount} different address records found — frequent location changes`, icon: '🏠' });
+      }
     }
 
     return found;
@@ -1012,12 +1046,12 @@ const App = () => {
       </div>
 
       {/* ── Primary CTA ── */}
-      <button onClick={() => { logActivity('payment', { amount: 79, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment(); }}
+      <button onClick={() => { logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment(); }}
         disabled={paymentStatus === 'loading' || paymentStatus === 'checkout'}
         className="w-full py-4 bg-sky-600 hover:bg-sky-500 text-white rounded-2xl font-black text-sm uppercase tracking-wider shadow-xl shadow-sky-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-60">
         {paymentStatus === 'loading'
           ? <><Loader2 className="animate-spin" size={16} />Preparing Checkout...</>
-          : <><Lock size={15} />Unlock Full Report — ₹79</>
+          : <><Lock size={15} />Unlock Full Report — ₹799</>
         }
       </button>
 
@@ -1111,7 +1145,7 @@ const App = () => {
             Silent scan — Tinder, Gleeden, Shaadi & 50+ platforms. They'll never know you checked.
           </p>
           <p className="text-slate-500 text-xs mb-5">
-            Detective agencies charge ₹5,000–50,000. We charge <span className="text-amber-400 font-semibold">₹79</span>.
+            Detective agencies charge ₹5,000–50,000. We charge <span className="text-amber-400 font-semibold">₹799</span>.
           </p>
           <div className="flex items-center gap-5 flex-wrap">
             {[
@@ -1251,7 +1285,7 @@ const App = () => {
                 <button onClick={() => { dismiss(); }}
                   style={{ background: card.accent }}
                   className="w-full py-3 rounded-2xl text-white text-sm font-black tracking-wide hover:opacity-90 transition-opacity">
-                  Check someone now — ₹79
+                  Check someone now — ₹799
                 </button>
 
                 <button onClick={dismiss}
@@ -1483,7 +1517,7 @@ const App = () => {
               {[
                 { n: '1', t: 'Enter any detail', d: 'Name, email or phone — even one is enough.' },
                 { n: '2', t: 'We scan silently', d: '50+ platforms checked in parallel. No alert, no trace.' },
-                { n: '3', t: 'Unlock the report', d: '₹79 reveals all matches with direct links.' },
+                { n: '3', t: 'Unlock the report', d: '₹799 reveals all matches with direct links.' },
               ].map(({ n, t, d }) => (
                 <div key={n} className="flex items-start gap-3.5">
                   <span className="text-xs font-semibold text-indigo-400 w-4 shrink-0 pt-0.5">{n}</span>
@@ -1907,7 +1941,7 @@ const App = () => {
                     { n: '1', t: 'Enter their details', d: 'Name is enough. Add email or phone for higher accuracy.' },
                     { n: '2', t: 'We silently scan 50+ platforms', d: 'All sources checked in parallel. 60 seconds.' },
                     { n: '3', t: 'See 3 signals free', d: 'First results shown instantly. Decide if it\'s worth unlocking.' },
-                    { n: '4', t: 'Unlock full report for ₹79', d: 'All matches with direct links. Behavioral analysis. Risk score.' },
+                    { n: '4', t: 'Unlock full report for ₹799', d: 'All matches with direct links. Behavioral analysis. Risk score.' },
                   ].map(({ n, t, d }) => (
                     <div key={n} className="flex items-start gap-3.5">
                       <span className="text-xs font-semibold text-indigo-400 w-4 shrink-0 pt-0.5">{n}</span>
@@ -2206,7 +2240,7 @@ const App = () => {
                 {[
                   { t: '100% Silent', c: 'text-emerald-400 bg-emerald-500/10' },
                   { t: 'Public records', c: 'text-slate-400 bg-white/5' },
-                  { t: 'Only ₹79', c: 'text-amber-400 bg-amber-500/10' },
+                  { t: 'Only ₹799', c: 'text-amber-400 bg-amber-500/10' },
                 ].map((chip, i) => (
                   <span key={i} className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${chip.c}`}>{chip.t}</span>
                 ))}
@@ -2326,7 +2360,7 @@ const App = () => {
             <div className="space-y-5 text-slate-400 text-sm leading-relaxed">
               <p className="text-white font-bold italic">Operated by Vishvendra Pal Sirohi.</p>
               <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Service Nature</h4><p>TraceThem provides digital behavioral risk assessments based on footprint recovery. Signals represent recovered legacy data or anomalous records and do not always indicate an active profile.</p></section>
-              <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Pricing & Payment</h4><p>All prices in INR. Report audits: ₹79. Wipe My Trace service: ₹1,499. Payments processed securely via SabPaisa.</p></section>
+              <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Pricing & Payment</h4><p>All prices in INR. Report audits: ₹799. Wipe My Trace service: ₹1,499. Payments processed securely via SabPaisa.</p></section>
               <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Refund Policy</h4><p>Digital intelligence reports are non-refundable once generated. Technical failures within 7 days may be eligible for refund — contact support@tracethem.online. Approved refunds processed within 5–7 working days.</p></section>
               <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Delivery Policy</h4><p>Reports delivered instantly within the browser upon payment verification. No physical products shipped.</p></section>
               <section><h4 className="text-white font-black uppercase tracking-widest text-[10px] mb-2">Ethical Use</h4><p>For personal transparency only. Illegal stalking or harassment is strictly prohibited. You assume full responsibility for how you interpret and act on the signals provided.</p></section>
@@ -2419,7 +2453,7 @@ const App = () => {
                 </div>
                 <span className="text-white font-semibold text-sm">TraceThem</span>
               </div>
-              <p className="text-slate-500 text-xs max-w-xs leading-relaxed">India's silent identity verification platform. 50+ platforms. 60 seconds. ₹79.</p>
+              <p className="text-slate-500 text-xs max-w-xs leading-relaxed">India's silent identity verification platform. 50+ platforms. 60 seconds. ₹799.</p>
             </div>
             <div className="flex flex-wrap gap-x-8 gap-y-3">
               <button onClick={() => setShowAboutModal(true)} className="text-slate-500 hover:text-white transition-colors text-xs">About</button>

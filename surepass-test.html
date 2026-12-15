@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Surepass API Tester — TraceThem</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; padding: 24px; }
+  h1 { color: #38bdf8; font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #64748b; font-size: 13px; margin-bottom: 24px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+  input { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; color: #e2e8f0; font-size: 14px; outline: none; }
+  input:focus { border-color: #38bdf8; }
+  button { background: #0284c7; color: white; border: none; border-radius: 8px; padding: 12px 24px; font-size: 14px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 12px; transition: background 0.2s; }
+  button:hover { background: #0369a1; }
+  button:disabled { background: #334155; cursor: not-allowed; }
+  .section { margin-bottom: 16px; }
+  .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #38bdf8; margin-bottom: 8px; border-bottom: 1px solid #1e3a5f; padding-bottom: 4px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #0f172a; font-size: 13px; }
+  .row-key { color: #94a3b8; }
+  .row-val { color: #f1f5f9; font-weight: 500; text-align: right; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: #064e3b; color: #34d399; }
+  .badge-yellow { background: #451a03; color: #fbbf24; }
+  .badge-red { background: #450a0a; color: #f87171; }
+  .badge-blue { background: #0c2a4a; color: #38bdf8; }
+  .masked { font-family: monospace; letter-spacing: 2px; color: #475569; }
+  .address-block { background: #0f172a; border-radius: 6px; padding: 10px; margin-bottom: 8px; font-size: 12px; line-height: 1.6; }
+  .address-type { font-size: 10px; color: #38bdf8; text-transform: uppercase; margin-bottom: 4px; }
+  .contradiction { background: #450a0a; border: 1px solid #7f1d1d; border-radius: 8px; padding: 12px; margin-top: 12px; }
+  .contradiction-title { color: #f87171; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
+  .contradiction-item { font-size: 12px; color: #fca5a5; padding: 3px 0; }
+  .paywall { background: linear-gradient(135deg, #1e293b, #0f1f35); border: 1px solid #0284c7; border-radius: 12px; padding: 24px; text-align: center; margin-top: 20px; }
+  .paywall-title { color: #38bdf8; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  .paywall-sub { color: #64748b; font-size: 13px; margin-bottom: 16px; }
+  .paywall-price { font-size: 32px; font-weight: 800; color: #f1f5f9; margin-bottom: 4px; }
+  .paywall-price span { font-size: 16px; color: #94a3b8; }
+  .paywall-features { text-align: left; margin: 16px 0; }
+  .paywall-feature { font-size: 13px; color: #94a3b8; padding: 4px 0; }
+  .pay-btn { background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 16px; padding: 14px; border-radius: 10px; letter-spacing: 0.03em; }
+  .blur-row { filter: blur(4px); user-select: none; opacity: 0.4; }
+  .risk-meter { margin: 12px 0; }
+  .risk-bar { height: 8px; background: #0f172a; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .risk-fill { height: 100%; border-radius: 4px; transition: width 0.8s ease; }
+  .loading { text-align: center; padding: 20px; color: #38bdf8; }
+  .error { background: #450a0a; border-radius: 8px; padding: 12px; color: #f87171; font-size: 13px; }
+  .token-input { font-family: monospace; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<h1>🔍 TraceThem — Phone Intelligence</h1>
+<p class="sub">Sandbox Test Interface · Surepass API</p>
+
+<div class="card">
+  <label>Bearer Token</label>
+  <input type="text" id="token" class="token-input" placeholder="eyJhbGci...">
+  <div style="margin-top: 16px;">
+    <label>Mobile Number (10 digits)</label>
+    <input type="text" id="mobile" placeholder="8057562424" maxlength="10">
+  </div>
+  <button id="searchBtn" onclick="runSearch()">🔎 Search Phone Intelligence</button>
+</div>
+
+<div id="output"></div>
+
+<script>
+function maskName(name) {
+  if (!name) return '—';
+  const parts = name.trim().split(' ');
+  return parts.map((p, i) => i === 0 ? p : p[0] + '***').join(' ');
+}
+
+function maskPhone(num) {
+  if (!num) return '—';
+  return num.slice(0, 2) + '******' + num.slice(-2);
+}
+
+function maskEmail(email) {
+  if (!email) return '—';
+  const [user, domain] = email.split('@');
+  return user.slice(0, 2) + '****@' + domain;
+}
+
+function maskPAN(pan) {
+  if (!pan) return '—';
+  return pan.slice(0, 2) + '*****' + pan.slice(-1);
+}
+
+function maskAddress(addr) {
+  if (!addr) return '—';
+  const parts = addr.split(' ');
+  // Show city/state level only, hide house/street
+  return parts.slice(-3).join(' ');
+}
+
+function incomeRange(income) {
+  const n = parseInt(income || 0);
+  if (!n) return { label: 'Not available', badge: 'badge-yellow' };
+  if (n < 300000) return { label: '< ₹3 LPA', badge: 'badge-red' };
+  if (n < 600000) return { label: '₹3–6 LPA', badge: 'badge-yellow' };
+  if (n < 1200000) return { label: '₹6–12 LPA', badge: 'badge-blue' };
+  return { label: '₹12+ LPA', badge: 'badge-green' };
+}
+
+function ageRange(age) {
+  const a = parseInt(age || 0);
+  if (!a) return '—';
+  const lo = Math.floor(a / 5) * 5;
+  return `${lo}–${lo + 4} years`;
+}
+
+function riskScore(contradictions, phones, addresses) {
+  let score = 20;
+  if (contradictions.length > 0) score += contradictions.length * 15;
+  if (phones.length > 1) score += 10;
+  if (addresses.length > 2) score += 10;
+  return Math.min(score, 95);
+}
+
+async function runSearch() {
+  const token = document.getElementById('token').value.trim();
+  const mobile = document.getElementById('mobile').value.trim();
+  const btn = document.getElementById('searchBtn');
+  const out = document.getElementById('output');
+
+  if (!token || mobile.length !== 10) {
+    out.innerHTML = '<div class="error">Token aur 10-digit mobile number chahiye.</div>';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Scanning...';
+  out.innerHTML = '<div class="loading">📡 Scanning databases...</div>';
+
+  try {
+    const res = await fetch('https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile', {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mobile })
+    });
+
+    const data = await res.json();
+
+    if (!data.success) {
+      out.innerHTML = `<div class="error">❌ ${data.message || 'API error'}</div>`;
+      return;
+    }
+
+    renderResult(data.data, mobile);
+  } catch(e) {
+    out.innerHTML = `<div class="error">❌ CORS restriction — server se call karo PHP mein. Browser se directly nahi hoga.</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔎 Search Phone Intelligence';
+  }
+}
+
+function renderResult(data, inputMobile) {
+  const d = data.details || {};
+  const p = d.personal_info || {};
+  const addresses = d.address_info || [];
+  const phones = d.phone_info || [];
+  const emails = d.email_info || [];
+  const ids = d.identity_info || {};
+
+  const contradictions = [];
+  if (phones.length > 1) contradictions.push(`Multiple phone numbers linked to same identity`);
+  if (addresses.length > 2) contradictions.push(`${addresses.length} different addresses — location inconsistency`);
+  const states = [...new Set(addresses.map(a => a.state).filter(Boolean))];
+  if (states.length > 1) contradictions.push(`Active in multiple states: ${states.join(', ')}`);
+  if (emails.length > 1) contradictions.push(`Multiple emails linked`);
+
+  const income = incomeRange(p.total_income);
+  const risk = riskScore(contradictions, phones, addresses);
+  const riskColor = risk < 40 ? '#34d399' : risk < 65 ? '#fbbf24' : '#f87171';
+  const riskLabel = risk < 40 ? 'Low Risk' : risk < 65 ? 'Medium Risk' : 'High Risk';
+
+  const hasPAN = (ids.pan_number || []).length > 0;
+  const hasAadhaar = (ids.aadhaar_number || []).length > 0;
+  const panVal = hasPAN ? maskPAN(ids.pan_number[0].id_number) : null;
+
+  const html = `
+  <div class="card">
+    <div class="section">
+      <div class="section-title">🎯 Risk Assessment</div>
+      <div class="row">
+        <span class="row-key">Risk Score</span>
+        <span class="row-val"><strong style="color:${riskColor}">${risk}/100</strong> &nbsp;<span class="badge" style="background:${riskColor}22;color:${riskColor}">${riskLabel}</span></span>
+      </div>
+      <div class="risk-bar"><div class="risk-fill" style="width:${risk}%;background:${riskColor}"></div></div>
+      <div style="font-size:11px;color:#64748b;margin-top:6px">${contradictions.length} risk signal(s) detected</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">👤 Identity Summary</div>
+      <div class="row"><span class="row-key">Name on Record</span><span class="row-val">${maskName(p.full_name)}</span></div>
+      <div class="row"><span class="row-key">Age Range</span><span class="row-val">${ageRange(p.age)}</span></div>
+      <div class="row"><span class="row-key">Gender</span><span class="row-val">${p.gender || '—'}</span></div>
+      <div class="row"><span class="row-key">Income Bracket</span><span class="row-val"><span class="badge ${income.badge}">${income.label}</span></span></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">📱 Phone Signals</div>
+      <div class="row"><span class="row-key">Numbers Linked</span><span class="row-val"><span class="badge ${phones.length > 1 ? 'badge-yellow' : 'badge-green'}">${phones.length} number(s)</span></span></div>
+      ${phones.map(ph => `
+        <div class="row">
+          <span class="row-key"><span class="masked">${maskPhone(ph.number)}</span></span>
+          <span class="row-val" style="font-size:11px">${ph.reported_date}</span>
+        </div>`).join('')}
+    </div>
+
+    <div class="section">
+      <div class="section-title">📧 Email Signals</div>
+      ${emails.length ? emails.map(e => `
+        <div class="row"><span class="row-key"><span class="masked">${maskEmail(e.email_address)}</span></span><span class="row-val" style="font-size:11px">${e.reported_date}</span></div>
+      `).join('') : '<div class="row"><span class="row-key" style="color:#64748b">No email linked</span></div>'}
+    </div>
+
+    <div class="section">
+      <div class="section-title">🏠 Location History (${addresses.length} addresses)</div>
+      ${addresses.map(a => `
+        <div class="address-block">
+          <div class="address-type">${a.type || 'Other'} · ${a.state || ''} ${a.postal || ''}</div>
+          ${maskAddress(a.address)}
+        </div>`).join('')}
+    </div>
+
+    <div class="section">
+      <div class="section-title">🪪 Document Verification</div>
+      <div class="row"><span class="row-key">PAN Card</span><span class="row-val">${hasPAN ? `<span class="badge badge-green">✓ Verified</span> <span class="masked" style="font-size:11px">${panVal}</span>` : '<span class="badge badge-red">Not found</span>'}</span></div>
+      <div class="row"><span class="row-key">Aadhaar</span><span class="row-val">${hasAadhaar ? '<span class="badge badge-green">✓ Linked</span>' : '<span class="badge badge-red">Not found</span>'}</span></div>
+      <div class="row"><span class="row-key">Voter ID</span><span class="row-val">${(ids.voter_id||[]).length ? '<span class="badge badge-green">✓</span>' : '—'}</span></div>
+      <div class="row"><span class="row-key">Driving License</span><span class="row-val">${(ids.driving_license||[]).length ? '<span class="badge badge-green">✓</span>' : '—'}</span></div>
+    </div>
+
+    ${contradictions.length ? `
+    <div class="contradiction">
+      <div class="contradiction-title">⚠️ Risk Signals (${contradictions.length})</div>
+      ${contradictions.map(c => `<div class="contradiction-item">• ${c}</div>`).join('')}
+    </div>` : ''}
+  </div>
+
+  <div class="paywall">
+    <div class="paywall-title">🔓 Full Identity Report</div>
+    <div class="paywall-sub">Unlock complete details — exact name, all addresses, full PAN, linked profiles</div>
+    <div class="paywall-price">₹110 <span>one-time</span></div>
+    <div class="paywall-features">
+      <div class="paywall-feature">✓ Full name (unmasked)</div>
+      <div class="paywall-feature">✓ All linked phone numbers</div>
+      <div class="paywall-feature">✓ Complete address history</div>
+      <div class="paywall-feature">✓ PAN + Aadhaar verification status</div>
+      <div class="paywall-feature">✓ Income bracket + occupation</div>
+      <div class="paywall-feature">✓ DeepTrace™ behavioral analysis</div>
+    </div>
+    <button class="pay-btn">Pay ₹110 · Unlock Full Report</button>
+    <div style="font-size:11px;color:#475569;margin-top:10px">UPI · Cards · Netbanking · Secure payment via SabPaisa</div>
+  </div>`;
+
+  document.getElementById('output').innerHTML = html;
+}
+</script>
+</body>
+</html>
