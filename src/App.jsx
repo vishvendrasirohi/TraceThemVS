@@ -713,40 +713,6 @@ const App = () => {
       found.push({ severity: 'medium', claimed: 'Presented identity', found: 'GitHub account created < 3 months ago — recently constructed digital presence', icon: '🆕' });
     }
 
-    // 11–15. Surepass Phone Intelligence signals
-    const pi = enrichment?.phoneIntel;
-    if (pi?.found) {
-      // 11. Multiple phones linked — possible alternate identity
-      if (pi.phoneCount > 1) {
-        found.push({ severity: 'medium', claimed: 'Single contact number provided', found: `${pi.phoneCount} phone numbers linked to same identity record`, icon: '📲' });
-      }
-      // 12. Multi-state activity
-      if (pi.stateList?.length > 1) {
-        found.push({ severity: 'medium', claimed: 'Single location', found: `Active across ${pi.stateList.length} states: ${pi.stateList.join(', ')}`, icon: '🗺️' });
-      }
-      // 13. City mismatch — claimed city vs state on record
-      if (claims.claimedCity && pi.stateList?.length > 0) {
-        const city = claims.claimedCity.toLowerCase();
-        const stateMap = { delhi: ['dl', 'delhi'], mumbai: ['mh', 'maharashtra'], pune: ['mh'], bangalore: ['ka', 'karnataka'], bengaluru: ['ka'], chennai: ['tn', 'tamilnadu'], hyderabad: ['ts', 'telangana', 'ap'], kolkata: ['wb', 'bengal'], noida: ['up'], gurgaon: ['hr', 'haryana'], lucknow: ['up'], jaipur: ['rj', 'rajasthan'], ahmedabad: ['gj', 'gujarat'] };
-        const expectedStates = stateMap[city] || [];
-        if (expectedStates.length > 0) {
-          const statesOnRecord = pi.stateList.map(s => s.toLowerCase());
-          const match = expectedStates.some(es => statesOnRecord.some(sr => sr.includes(es)));
-          if (!match) {
-            found.push({ severity: 'high', claimed: `Lives in ${claims.claimedCity}`, found: `Database shows address in ${pi.stateList.join(', ')} — location mismatch`, icon: '📍' });
-          }
-        }
-      }
-      // 14. No KYC documents
-      if (!pi.hasPAN && !pi.hasAadhaar && claims.professional) {
-        found.push({ severity: 'high', claimed: 'Verified professional / established person', found: 'No KYC documents (PAN/Aadhaar) linked to this number', icon: '🪪' });
-      }
-      // 15. Address inconsistency signal
-      if (pi.riskSignals?.includes('address_inconsistency')) {
-        found.push({ severity: 'low', claimed: 'Stable residential address', found: `${pi.addressCount} different address records found — frequent location changes`, icon: '🏠' });
-      }
-    }
-
     return found;
   };
 
@@ -1046,7 +1012,14 @@ const App = () => {
       </div>
 
       {/* ── Primary CTA ── */}
-      <button onClick={() => { logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment(); }}
+      <button onClick={() => {
+        // Dev bypass — URL param ?devmode=tt9
+        if (new URLSearchParams(window.location.search).get('devmode') === 'tt9') {
+          setIsRevealed(true);
+          return;
+        }
+        logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment();
+      }}
         disabled={paymentStatus === 'loading' || paymentStatus === 'checkout'}
         className="w-full py-4 bg-sky-600 hover:bg-sky-500 text-white rounded-2xl font-black text-sm uppercase tracking-wider shadow-xl shadow-sky-600/30 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-60">
         {paymentStatus === 'loading'

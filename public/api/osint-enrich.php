@@ -42,79 +42,7 @@ $result = [
     'emailDomain' => null,
     'avatarUrl'   => null,
     'platforms'   => [],
-    'phoneIntel'  => null,
 ];
-
-// ── Surepass Phone Intelligence ───────────────────────────────────────────────
-$SUREPASS_TOKEN = getenv('SUREPASS_TOKEN') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6ZmFsc2UsImlhdCI6MTc5NzI0MTcwNCwianRpIjoiMmIwMDczYWYtMWEzYS00OGE1LWI2YzQtZTg2YWQ3MjdlNzA4IiwidHlwZSI6ImFjY2VzcyIsImlkZW50aXR5IjoiZGV2LnZpc2h2ZW5kcmFzaXJvaGlfNjE2NTUzMTQ2MDQyQHN1cmVwYXNzLmlvIiwibmJmIjoxNzk3MjQxNzA0LCJleHAiOjE3OTk4MzM3MDQsImVtYWlsIjoidmlzaHZlbmRyYXNpcm9oaV82MTY1NTMxNDYwNDJAc3VyZXBhc3MuaW8iLCJ0ZW5hbnRfaWQiOiJtYWluIiwidXNlcl9jbGFpbXMiOnsic2NvcGVzIjpbInVzZXIiXX19.4mmI5Ud8ZSdwBI85ZF9sN_4ntK4lNpcODYngkDnXkoc'; // sandbox token — replace with production token before go-live
-if ($phone && strlen($phone) === 10 && $SUREPASS_TOKEN) {
-    $ch = curl_init('https://sandbox.surepass.app/api/v1/prefill/prefill-by-mobile');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 15,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode(['mobile' => $phone]),
-        CURLOPT_HTTPHEADER     => [
-            'Authorization: Bearer ' . $SUREPASS_TOKEN,
-            'Content-Type: application/json',
-        ],
-        CURLOPT_SSL_VERIFYPEER => false,
-    ]);
-    $spBody = curl_exec($ch);
-    $spCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($spCode === 200) {
-        $sp = json_decode($spBody, true);
-        if (!empty($sp['success']) && !empty($sp['data']['details'])) {
-            $d  = $sp['data']['details'];
-            $pi = $d['personal_info'] ?? [];
-            $ai = $d['address_info']  ?? [];
-            $ph = $d['phone_info']    ?? [];
-            $em = $d['email_info']    ?? [];
-            $ii = $d['identity_info'] ?? [];
-
-            // Income range (masked — never return exact amount)
-            $inc = (int)($pi['total_income'] ?? 0);
-            $incRange = '';
-            if ($inc > 0) {
-                if ($inc < 300000)      $incRange = '<3L';
-                elseif ($inc < 600000)  $incRange = '3-6L';
-                elseif ($inc < 1200000) $incRange = '6-12L';
-                else                    $incRange = '12L+';
-            }
-
-            // Age range (masked — never return exact DOB)
-            $age = (int)($pi['age'] ?? 0);
-            $ageRange = $age > 0 ? (floor($age/5)*5) . '-' . (floor($age/5)*5+4) : '';
-
-            // State list from addresses
-            $states = array_unique(array_filter(array_column($ai, 'state')));
-
-            // Contradiction signals
-            $signals = [];
-            if (count($ph) > 1) $signals[] = 'multiple_phones';
-            if (count($states) > 1) $signals[] = 'multi_state';
-            if (count($ai) > 2) $signals[] = 'address_inconsistency';
-
-            $result['phoneIntel'] = [
-                'found'          => true,
-                'nameInitial'    => !empty($pi['full_name']) ? substr(trim($pi['full_name']), 0, 1) . '***' : null,
-                'gender'         => $pi['gender'] ?? null,
-                'ageRange'       => $ageRange,
-                'incomeRange'    => $incRange,
-                'addressCount'   => count($ai),
-                'stateList'      => array_values($states),
-                'phoneCount'     => count($ph),
-                'emailLinked'    => count($em) > 0,
-                'hasPAN'         => !empty($ii['pan_number']),
-                'hasAadhaar'     => !empty($ii['aadhaar_number']),
-                'riskSignals'    => $signals,
-                'clientId'       => $sp['data']['client_id'] ?? null,
-            ];
-        }
-    }
-}
 
 // ── 1. Gravatar — profile picture linked to email ───────────────────────────
 if ($email) {
