@@ -153,17 +153,6 @@ const App = () => {
           setResults(ctx.results || []);
           if (ctx.osintEnrichment) setOsintEnrichment(ctx.osintEnrichment);
           localStorage.removeItem('pending_reveal_context');
-          // Post-payment: call Surepass for phone intelligence
-          const phone = (ctx.formData?.phones || '').replace(/\D/g, '').slice(-10);
-          if (phone.length === 10) {
-            fetch('/api/osint-enrich', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: ctx.formData?.fullName || '', email: ctx.formData?.emails?.split(',')[0]?.trim() || '', phone }),
-            }).then(r => r.ok ? r.json() : null).then(enriched => {
-              if (enriched?.phoneIntel) setOsintEnrichment(prev => ({ ...(prev || {}), phoneIntel: enriched.phoneIntel }));
-            }).catch(() => {});
-          }
         }
         setIsRevealed(true);
       }
@@ -724,40 +713,6 @@ const App = () => {
       found.push({ severity: 'medium', claimed: 'Presented identity', found: 'GitHub account created < 3 months ago — recently constructed digital presence', icon: '🆕' });
     }
 
-    // 11–15. Surepass Phone Intelligence signals
-    const pi = enrichment?.phoneIntel;
-    if (pi?.found) {
-      // 11. Multiple phones linked — possible alternate identity
-      if (pi.phoneCount > 1) {
-        found.push({ severity: 'medium', claimed: 'Single contact number provided', found: `${pi.phoneCount} phone numbers linked to same identity record`, icon: '📲' });
-      }
-      // 12. Multi-state activity
-      if (pi.stateList?.length > 1) {
-        found.push({ severity: 'medium', claimed: 'Single location', found: `Active across ${pi.stateList.length} states: ${pi.stateList.join(', ')}`, icon: '🗺️' });
-      }
-      // 13. City mismatch — claimed city vs state on record
-      if (claims.claimedCity && pi.stateList?.length > 0) {
-        const city = claims.claimedCity.toLowerCase();
-        const stateMap = { delhi: ['dl', 'delhi'], mumbai: ['mh', 'maharashtra'], pune: ['mh'], bangalore: ['ka', 'karnataka'], bengaluru: ['ka'], chennai: ['tn', 'tamilnadu'], hyderabad: ['ts', 'telangana', 'ap'], kolkata: ['wb', 'bengal'], noida: ['up'], gurgaon: ['hr', 'haryana'], lucknow: ['up'], jaipur: ['rj', 'rajasthan'], ahmedabad: ['gj', 'gujarat'] };
-        const expectedStates = stateMap[city] || [];
-        if (expectedStates.length > 0) {
-          const statesOnRecord = pi.stateList.map(s => s.toLowerCase());
-          const match = expectedStates.some(es => statesOnRecord.some(sr => sr.includes(es)));
-          if (!match) {
-            found.push({ severity: 'high', claimed: `Lives in ${claims.claimedCity}`, found: `Database shows address in ${pi.stateList.join(', ')} — location mismatch`, icon: '📍' });
-          }
-        }
-      }
-      // 14. No KYC documents
-      if (!pi.hasPAN && !pi.hasAadhaar && claims.professional) {
-        found.push({ severity: 'high', claimed: 'Verified professional / established person', found: 'No KYC documents (PAN/Aadhaar) linked to this number', icon: '🪪' });
-      }
-      // 15. Address inconsistency signal
-      if (pi.riskSignals?.includes('address_inconsistency')) {
-        found.push({ severity: 'low', claimed: 'Stable residential address', found: `${pi.addressCount} different address records found — frequent location changes`, icon: '🏠' });
-      }
-    }
-
     return found;
   };
 
@@ -1061,11 +1016,6 @@ const App = () => {
         // Dev bypass — URL param ?devmode=tt9
         if (new URLSearchParams(window.location.search).get('devmode') === 'tt9') {
           setIsRevealed(true);
-          const phone = (formData.phones || '').replace(/\D/g, '').slice(-10);
-          if (phone.length === 10) {
-            fetch('/api/osint-enrich', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: formData.fullName || '', email: formData.emails?.split(',')[0]?.trim() || '', phone }) })
-              .then(r => r.ok ? r.json() : null).then(enriched => { if (enriched?.phoneIntel) setOsintEnrichment(prev => ({ ...(prev || {}), phoneIntel: enriched.phoneIntel })); }).catch(() => {});
-          }
           return;
         }
         logActivity('payment', { amount: 799, payType: 'reveal', txnId: '-', status: 'initiated' }); handleRevealPayment();
